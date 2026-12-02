@@ -5,6 +5,10 @@ final class InfoRequestContainerViewModel {
 
     @Dependency(\.authSession) private var authSession
 
+    var signInName: String? {
+        self.authSession.signInName
+    }
+
     func update(username: String) async throws {
         try await self.authSession.update(username: username)
     }
@@ -13,8 +17,8 @@ final class InfoRequestContainerViewModel {
         try await self.authSession.update(emoji: emoji)
     }
 
-    func updateName() async throws {
-        try await self.authSession.updateName()
+    func update(name: String) async throws {
+        try await self.authSession.update(name: name)
     }
 
     func refreshAuthStateForCurrentUser() {

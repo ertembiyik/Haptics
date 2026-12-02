@@ -4,6 +4,8 @@ enum AuthSessionManagerError: LocalizedError {
     case usernameTooShort
     case usernameAlreadyExists
     case containsInvalidCharacters
+    case nameIsEmpty
+    case nameContainsInvalidCharacters
 
     var errorDescription: String? {
         switch self {
@@ -13,6 +15,10 @@ enum AuthSessionManagerError: LocalizedError {
             return "This username is already taken"
         case .containsInvalidCharacters:
             return "Only letters and numbers are allowed"
+        case .nameIsEmpty:
+            return "Enter your name"
+        case .nameContainsInvalidCharacters:
+            return "Only letters, numbers, spaces and - ' . are allowed"
         }
     }
 }

@@ -271,21 +271,26 @@ public final class AuthSessionImpl: AuthSession {
         }
     }
 
-    public func updateName() async throws {
+    public var signInName: String? {
+        guard let displayName = Auth.auth().currentUser?.displayName?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !displayName.isEmpty else {
+            return nil
+        }
+
+        return displayName
+    }
+
+    public func update(name: String) async throws {
         switch self.state {
         case .authenticated(let userId),
                 .needsToProvideInfo(let userId, _):
-            guard let displayName = Auth.auth().currentUser?.displayName else {
-                throw AuthSessionError.displayNameIsNotProvided
-            }
-
             let task = self.lock.withLock {
                 if let currentUpdateNameTask {
                     return currentUpdateNameTask
                 }
 
                 let newTask = Task {
-                    try await self.doUpdate(name: displayName, for: userId)
+                    try await self.doUpdate(name: name, for: userId)
                 }
 
                 self.currentUpdateNameTask = newTask
