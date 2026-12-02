@@ -15,6 +15,8 @@ final class AuthSessionManagerImpl: AuthSessionManager {
 
     private static let emojiField = "emoji"
 
+    private static let namePunctuation: Set<Character> = ["-", "'", "’", "."]
+
     private var db: Firestore {
         Firestore.firestore()
     }
@@ -47,14 +49,20 @@ final class AuthSessionManagerImpl: AuthSessionManager {
     }
 
     func update(name: String, for userId: String) async throws {
-        let documentRef = self.db.collection(Self.usersPath).document(userId)
-        let document = try await documentRef.getDocument()
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !name.isEmpty else {
+            throw AuthSessionManagerError.nameIsEmpty
+        }
 
         guard name.allSatisfy({ character in
-            character.isLetter || character.isNumber || character.isWhitespace
+            character.isLetter || character.isNumber || character.isWhitespace || Self.namePunctuation.contains(character)
         }) else {
-            throw AuthSessionManagerError.containsInvalidCharacters
+            throw AuthSessionManagerError.nameContainsInvalidCharacters
         }
+
+        let documentRef = self.db.collection(Self.usersPath).document(userId)
+        let document = try await documentRef.getDocument()
 
         let data = [
             "\(Self.idFiled)": userId,

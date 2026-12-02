@@ -130,7 +130,8 @@ final class InfoRequestController: UIViewController, UITextFieldDelegate {
         ]
 
         self.textField.autocorrectionType = .no
-        self.textField.autocapitalizationType = .none
+        self.textField.autocapitalizationType = self.config.autocapitalizationType
+        self.textField.textContentType = self.config.textContentType
         self.textField.typingAttributes = typingAttributes
         self.textField.tintColor = UIColor.res.white
         self.textField.backgroundColor = UIColor.res.systemGray6

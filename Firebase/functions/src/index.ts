@@ -364,7 +364,7 @@ async function sendNotificationToUser(
         const remainingTokens = userTokensInfo.tokens.filter(
             tokenInfo => !tokensToRemove.includes(tokenInfo.token)
         );
-        await tokensRef.set({ tokens: remainingTokens });
+        await tokensRef.update({ tokens: remainingTokens });
         functions.logger.log(`Removed ${tokensToRemove.length} stale tokens for user ${userId}`);
     }
 }

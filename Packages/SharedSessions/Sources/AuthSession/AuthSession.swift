@@ -17,6 +17,8 @@ public protocol AuthSession: AnyObject {
 
     var statePublisher: AnyPublisher<AuthSessionState, Never> { get }
 
+    var signInName: String? { get }
+
     func signIn() async throws
 
     func signInAnonymously() async throws
@@ -27,7 +29,7 @@ public protocol AuthSession: AnyObject {
 
     func refreshAuthStateForCurrentUser()
 
-    func updateName() async throws
+    func update(name: String) async throws
 
     func update(username: String) async throws
 

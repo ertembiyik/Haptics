@@ -13,7 +13,12 @@ fi
 
 mkdir -p "$OUTPUT_PATH"
 
+if [ -n "${BUILD_DIR:-}" ]; then
+    SOURCE_PACKAGES_PATH="${BUILD_DIR%/Build/*}/SourcePackages"
+fi
+
 swift-package-list "$PROJECT_ROOT/Haptics.xcodeproj" \
+    ${SOURCE_PACKAGES_PATH:+--custom-source-packages-path "$SOURCE_PACKAGES_PATH"} \
     --output-type settings-bundle \
     --output-path "$OUTPUT_PATH" \
     --requires-license
