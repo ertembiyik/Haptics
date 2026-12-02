@@ -6,9 +6,10 @@ import HapticsConfiguration
 
 final class NotificationsSessionManagerImpl: NotificationsSessionManager {
 
-    private static let tokenField = "token"
-
-    private static let timestampField = "timestamp"
+    // Older backends dropped the `id` field; the document id is the user id.
+    private struct StoredPushTokens: Decodable {
+        let tokens: [RemoteDataModels.PushTokenInfo]
+    }
 
     @Dependency(\.configuration) private var configuration
 
@@ -23,12 +24,13 @@ final class NotificationsSessionManagerImpl: NotificationsSessionManager {
         let pushToken = RemoteDataModels.PushTokenInfo(token: userToken)
 
         if document.exists {
-            let tokensInfo = try document.data(as: RemoteDataModels.UserPushTokensInfo.self)
+            let storedTokens = try document.data(as: StoredPushTokens.self).tokens
 
-            var updatedTokens = tokensInfo.tokens
-            updatedTokens.append(pushToken)
+            let updatedTokens = storedTokens.filter { tokenInfo in
+                tokenInfo.token != userToken
+            } + [pushToken]
 
-            let updatedTokensInfo = RemoteDataModels.UserPushTokensInfo(id: tokensInfo.id,
+            let updatedTokensInfo = RemoteDataModels.UserPushTokensInfo(id: userId,
                                                                         tokens: updatedTokens)
 
             let data = try self.encoder.encode(updatedTokensInfo)
@@ -40,7 +42,7 @@ final class NotificationsSessionManagerImpl: NotificationsSessionManager {
             try await documentRef.setData(data)
         }
     }
-    
+
     func remove(userToken: String, for userId: String) async throws {
         let documentRef = self.db.collection(self.configuration.pushTokensPath).document(userId)
         let document = try await documentRef.getDocument()
@@ -49,21 +51,21 @@ final class NotificationsSessionManagerImpl: NotificationsSessionManager {
             return
         }
 
-        let tokensInfo = try document.data(as: RemoteDataModels.UserPushTokensInfo.self)
+        let storedTokens = try document.data(as: StoredPushTokens.self).tokens
 
-        let updatedTokens = tokensInfo.tokens.filter { tokenInfo in
+        let updatedTokens = storedTokens.filter { tokenInfo in
             tokenInfo.token != userToken
         }
 
         if updatedTokens.isEmpty {
             try await documentRef.delete()
         } else {
-            let updatedTokensInfo = RemoteDataModels.UserPushTokensInfo(id: tokensInfo.id,
+            let updatedTokensInfo = RemoteDataModels.UserPushTokensInfo(id: userId,
                                                                         tokens: updatedTokens)
 
             let data = try self.encoder.encode(updatedTokensInfo)
             try await documentRef.updateData(data)
         }
     }
-    
+
 }
