@@ -15,6 +15,8 @@ final class AuthSessionManagerImpl: AuthSessionManager {
 
     private static let emojiField = "emoji"
 
+    private static let namePunctuation: Set<Character> = ["-", "'", "’", "."]
+
     private var db: Firestore {
         Firestore.firestore()
     }
@@ -51,7 +53,7 @@ final class AuthSessionManagerImpl: AuthSessionManager {
         let document = try await documentRef.getDocument()
 
         guard name.allSatisfy({ character in
-            character.isLetter || character.isNumber || character.isWhitespace
+            character.isLetter || character.isNumber || character.isWhitespace || Self.namePunctuation.contains(character)
         }) else {
             throw AuthSessionManagerError.containsInvalidCharacters
         }
