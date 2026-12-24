@@ -1,0 +1,3 @@
+{
+  "sync": { "includeIgnored": ["*.xcconfig", "**/GoogleService-Info.plist"] }
+}
