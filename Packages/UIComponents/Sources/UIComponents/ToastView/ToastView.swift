@@ -230,7 +230,7 @@ public final class ToastView: HighlightScaleControl {
                                 title: String.res.commonError,
                                 subtitle: error.localizedDescription))
 
-        try? await Task.sleep(nanoseconds: UInt64(timeout / 1_000_000_000))
+        try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
 
         self.update(with: .hidden)
     }
