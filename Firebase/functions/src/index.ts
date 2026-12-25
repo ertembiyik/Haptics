@@ -470,12 +470,6 @@ async function cleanupDeletedUserData(userId: string): Promise<void> {
 
     await rootRef.update(updates);
 
-    await Promise.all(
-        Object.keys(requests)
-            .filter((otherUserId) => otherUserId !== userId && requests[otherUserId].includes(userId))
-            .map((otherUserId) => removeRequest(otherUserId, userId))
-    );
-
     const bulkWriter = firestore.bulkWriter();
     bulkWriter.delete(firestore.collection("users").doc(userId));
     bulkWriter.delete(firestore.collection("pushTokens").doc(userId));
@@ -510,6 +504,13 @@ async function cleanupDeletedUserData(userId: string): Promise<void> {
     });
 
     await bulkWriter.close();
+
+    // Last, so a failed removal can't leave the user's own data behind.
+    await Promise.all(
+        Object.keys(requests)
+            .filter((otherUserId) => otherUserId !== userId && requests[otherUserId].includes(userId))
+            .map((otherUserId) => removeRequest(otherUserId, userId))
+    );
 }
 
 exports.syncUserConversationsIndex = functions.database.onValueWritten(
