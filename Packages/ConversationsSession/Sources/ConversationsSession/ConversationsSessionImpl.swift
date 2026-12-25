@@ -27,6 +27,16 @@ public final class ConversationsSessionImpl: ConversationsSession {
         return "\(userId)/lastSelectedSketchColor"
     }
 
+    private static func cachedMode(for userId: String?) -> ConversationsSessionMode {
+        guard let userId,
+              let data = UserDefaults.standard.data(forKey: Self.modeCacheKey(for: userId)),
+              let savedMode = try? JSONDecoder().decode(ConversationsSessionMode?.self, from: data) else {
+            return .haptics
+        }
+
+        return savedMode
+    }
+
     public private(set) var conversations: [String: RemoteDataModels.Haptic] {
         get {
             self.conversationsSubject.value
@@ -167,7 +177,9 @@ public final class ConversationsSessionImpl: ConversationsSession {
 
     public let modePublisher: AnyPublisher<ConversationsSessionMode, Never>
 
-    private var isStarted = false
+    private var userIdCancellable: AnyCancellable?
+
+    private var connectedUserId: String?
 
     private var cancellabels = Set<AnyCancellable>()
 
@@ -250,29 +262,29 @@ public final class ConversationsSessionImpl: ConversationsSession {
 
         @Dependency(\.authSession) var authSession
 
-        let cachedMode: ConversationsSessionMode
-
-        if let userId = authSession.state.userId,
-           let data = UserDefaults.standard.data(forKey: Self.modeCacheKey(for: userId)),
-           let savedMode = try? JSONDecoder().decode(ConversationsSessionMode?.self, from: data) {
-            cachedMode = savedMode
-        } else {
-            cachedMode = .haptics
-        }
-
-        let modeSubject = CurrentValueSubject<ConversationsSessionMode, Never>(cachedMode)
+        let modeSubject = CurrentValueSubject<ConversationsSessionMode, Never>(Self.cachedMode(for: authSession.state.userId))
         self.modeSubject = modeSubject
         self.modePublisher = modeSubject.eraseToAnyPublisher()
     }
 
     public func onStart() throws {
-        guard !self.isStarted else {
+        guard self.userIdCancellable == nil else {
             return
         }
 
-        self.isStarted = true
+        guard self.authSession.state.userId != nil else {
+            throw ConversationsSessionError.invalidAuthState
+        }
 
-        try self.connect()
+        self.userIdCancellable = self.authSession.statePublisher
+            .map(\.userId)
+            .removeDuplicates()
+            .sink { [weak self] userId in
+                // Synchronous, so the next user's screens never read the previous user's data.
+                self?.syncQueue.sync {
+                    self?.switchUser(to: userId)
+                }
+            }
     }
 
     public func selectConversation(with id: String) {
@@ -684,15 +696,36 @@ public final class ConversationsSessionImpl: ConversationsSession {
         }
     }
 
-    private func connect() throws {
-        if let userConversationsCancellable {
-            userConversationsCancellable.cancel()
+    private func switchUser(to userId: String?) {
+        if self.connectedUserId != nil {
+            self.reset()
         }
 
-        guard let userId = self.authSession.state.userId else {
-            throw ConversationsSessionError.invalidAuthState
+        self.connectedUserId = userId
+        self.mode = Self.cachedMode(for: userId)
+
+        if let userId {
+            self.connect(for: userId)
+        }
+    }
+
+    private func reset() {
+        self.userConversationsCancellable = nil
+        self.requestsCancellable = nil
+        self.conversationsCancellables = [:]
+
+        self.lock.withLock {
+            self.conversationsCache = [:]
         }
 
+        self.conversations = [:]
+        self.selectedConversationId = nil
+        self.requests = []
+        self.hasEmptyConversations = nil
+        self.hasEmptyRequests = nil
+    }
+
+    private func connect(for userId: String) {
         let userConversationsDb = Database.database(url: self.configuration.realtimeDatabaseUrl)
             .reference()
             .child(self.configuration.userConversationsPath)
@@ -719,10 +752,6 @@ public final class ConversationsSessionImpl: ConversationsSession {
                     Logger.conversation.error("Unable to decode conversations: \(error, privacy: .public)")
                 }
             }
-
-        if let requestsCancellable {
-            requestsCancellable.cancel()
-        }
 
         let requestsDb = Database.database(url: self.configuration.realtimeDatabaseUrl)
             .reference()
