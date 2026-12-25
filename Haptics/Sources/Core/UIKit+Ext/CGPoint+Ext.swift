@@ -276,7 +276,7 @@ extension Array where Element == CGPoint {
     }
 
     func compressed(with epsilon: CGFloat = 3, maxPoints: Int = 10000) -> Self {
-        guard self.count >= 2 else {
+        guard self.count >= 2, epsilon > 0 else {
             return self
         }
 
