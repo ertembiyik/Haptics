@@ -142,16 +142,13 @@ function addConversationToUserConversations(
     return true;
 }
 
-function removeConversationFromUserConversations(
-    conversations: Record<string, string[]>,
-    conversationId: string,
-    userId: string
-): void {
-    if (!conversations[userId]) {
-        return;
-    }
-
-    conversations[userId] = conversations[userId].filter((existingConversationId) => existingConversationId !== conversationId);
+async function removeConversationFromUser(userId: string, conversationId: string): Promise<void> {
+    await admin.database()
+        .ref(`userConversations/${userId}`)
+        .transaction((currentData: unknown) => {
+            const remaining = toStringArray(currentData).filter((id) => id !== conversationId);
+            return remaining.length > 0 ? remaining : null;
+        });
 }
 
 async function checkUsersForBlock(userId: string, peerId: string): Promise<void> {
@@ -1070,22 +1067,9 @@ exports.removeConversation = functions.https.onCall({
             throw new HttpsError("failed-precondition", "Could not find peer in conversation.");
         }
 
-        // Read only the two relevant users' conversations
+        // A failure between the two leaves the conversation document in place, so calling again finishes the removal.
         const updates: { [key: string]: any } = {};
-        const removeConversationResult = await admin.database()
-            .ref("userConversations")
-            .transaction((currentData: unknown) => {
-                const conversations = toStringArrayMap(currentData);
-
-                removeConversationFromUserConversations(conversations, conversationId, userId);
-                removeConversationFromUserConversations(conversations, conversationId, peerId);
-
-                return conversations;
-            });
-
-        if (!removeConversationResult.committed) {
-            throw new HttpsError("aborted", "Failed to remove conversation membership.");
-        }
+        await Promise.all([userId, peerId].map((memberId) => removeConversationFromUser(memberId, conversationId)));
 
         updates[`userConversationsIndex/${userId}/${conversationId}`] = null;
         updates[`userConversationsIndex/${peerId}/${conversationId}`] = null;
