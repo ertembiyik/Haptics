@@ -162,6 +162,15 @@ async function checkUsersForBlock(userId: string, peerId: string): Promise<void>
     }
 }
 
+async function removeRequest(recipientId: string, senderId: string): Promise<void> {
+    await admin.database()
+        .ref(`requests/${recipientId}`)
+        .transaction((currentData: unknown) => {
+            const remaining = toStringArray(currentData).filter((id) => id !== senderId);
+            return remaining.length > 0 ? remaining : null;
+        });
+}
+
 async function acquireThrottle(path: string, barrierInSeconds: number, message: string): Promise<void> {
     const nowInSeconds = Math.floor(Date.now() / 1000);
     const result = await admin.database()
@@ -402,17 +411,6 @@ async function cleanupDeletedUserData(userId: string): Promise<void> {
         [`userConversationsIndex/${userId}`]: null
     };
 
-    Object.entries(requests).forEach(([otherUserId, requestUserIds]) => {
-        if (otherUserId === userId) {
-            return;
-        }
-
-        const filteredRequestUserIds = requestUserIds.filter((requestUserId) => requestUserId !== userId);
-        if (filteredRequestUserIds.length !== requestUserIds.length) {
-            updates[`requests/${otherUserId}`] = filteredRequestUserIds.length > 0 ? filteredRequestUserIds : null;
-        }
-    });
-
     const invitesValue = invitesSnapshot.val();
     if (invitesValue && typeof invitesValue === "object" && !Array.isArray(invitesValue)) {
         Object.entries(invitesValue as Record<string, unknown>).forEach(([otherUserId, rawInviteData]) => {
@@ -513,6 +511,13 @@ async function cleanupDeletedUserData(userId: string): Promise<void> {
     });
 
     await bulkWriter.close();
+
+    // Last, so a failed removal can't leave the user's own data behind.
+    await Promise.all(
+        Object.keys(requests)
+            .filter((otherUserId) => otherUserId !== userId && requests[otherUserId].includes(userId))
+            .map((otherUserId) => removeRequest(otherUserId, userId))
+    );
 }
 
 exports.syncUserConversationsIndex = functions.database.onValueWritten(
@@ -921,12 +926,6 @@ exports.createConversation = functions.https.onCall({
 
             const updates: Record<string, unknown> = {};
 
-            const filteredUserRequests = userRequests.filter((id) => id !== peerId);
-            updates[`requests/${userId}`] = filteredUserRequests.length > 0 ? filteredUserRequests : null;
-
-            const filteredPeerRequests = peerRequests.filter((id) => id !== userId);
-            updates[`requests/${peerId}`] = filteredPeerRequests.length > 0 ? filteredPeerRequests : null;
-
             updates[`userConversationsIndex/${userId}/${conversationId}`] = true;
             updates[`userConversationsIndex/${peerId}/${conversationId}`] = true;
             updates[`haptics/${conversationId}`] = createEmptyHaptic(userId);
@@ -940,6 +939,8 @@ exports.createConversation = functions.https.onCall({
                 .catch(() => null);
             throw error;
         }
+
+        await Promise.all([removeRequest(userId, peerId), removeRequest(peerId, userId)]);
 
         return { conversationId };
 
@@ -1238,26 +1239,7 @@ exports.blockUser = functions.https.onCall({
         }
 
         // Also remove any pending requests between the users
-        const updates: { [key: string]: any } = {};
-
-        const [userRequestsSnapshot, peerRequestsSnapshot] = await Promise.all([
-            admin.database().ref(`requests/${userId}`).get(),
-            admin.database().ref(`requests/${userIdToBlock}`).get()
-        ]);
-
-        if (userRequestsSnapshot.exists()) {
-            const userRequests = toStringArray(userRequestsSnapshot.val()).filter(id => id !== userIdToBlock);
-            updates[`requests/${userId}`] = userRequests.length > 0 ? userRequests : null;
-        }
-
-        if (peerRequestsSnapshot.exists()) {
-            const peerRequests = toStringArray(peerRequestsSnapshot.val()).filter(id => id !== userId);
-            updates[`requests/${userIdToBlock}`] = peerRequests.length > 0 ? peerRequests : null;
-        }
-
-        if (Object.keys(updates).length > 0) {
-            await admin.database().ref().update(updates);
-        }
+        await Promise.all([removeRequest(userId, userIdToBlock), removeRequest(userIdToBlock, userId)]);
 
         return { success: true, alreadyBlocked: false };
 
