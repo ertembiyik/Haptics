@@ -12,7 +12,7 @@ protocol NotificationsSession: UNUserNotificationCenterDelegate {
 
     func register(userToken: String, for userId: String) async throws
 
-    func remove(userToken: String, for userId: String) async throws
+    func removeToken(for userId: String) async throws
 
     func getToken() async throws -> String
 

@@ -99,8 +99,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, AuthSessionDelegate {
     }
 
     func willSignOut(with userId: String) async throws {
-        let token = try await self.notificationsSession.getToken()
-        try await self.notificationsSession.remove(userToken: token, for: userId)
+        try await self.notificationsSession.removeToken(for: userId)
     }
 
     // MARK: - Private Methods
