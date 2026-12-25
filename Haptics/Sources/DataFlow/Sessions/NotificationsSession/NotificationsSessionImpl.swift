@@ -142,7 +142,18 @@ final class NotificationsSessionImpl: NSObject, NotificationsSession, MessagingD
         return try await task.value
     }
 
-    func remove(userToken: String, for userId: String) async throws {
+    func removeToken(for userId: String) async throws {
+        let registeredToken: String? = self.lock.withLock { self.keychainManager[userId] }
+
+        // A push token may never arrive, so sign-out must not wait for one.
+        guard let userToken = registeredToken ?? self.token else {
+            return
+        }
+
+        try await self.remove(userToken: userToken, for: userId)
+    }
+
+    private func remove(userToken: String, for userId: String) async throws {
         let operationId = "\(userToken)_\(userId)"
         let task = self.lock.withLock {
             if let currentRemoveTask = self.currentRemoveTasks[operationId] {
