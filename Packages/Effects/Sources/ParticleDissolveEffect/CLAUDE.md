@@ -78,7 +78,7 @@ The rendering uses a **two-pass approach**:
 
 **Pass 1: Compute (Physics Update)**
 ```metal
-kernel void dustEffectUpdateParticle(...) {
+kernel void particleEffectUpdateParticle(...) {
     // Update particle positions based on physics
     // Apply easing based on horizontal position
     // Decay lifetime
@@ -87,13 +87,13 @@ kernel void dustEffectUpdateParticle(...) {
 
 **Pass 2: Render**
 ```metal
-vertex QuadVertexOut dustEffectVertex(...) {
+vertex QuadVertexOut particleEffectVertex(...) {
     // Transform particle position to screen space
     // Calculate texture coordinates
     // Apply alpha based on lifetime
 }
 
-fragment half4 dustEffectFragment(...) {
+fragment half4 particleEffectFragment(...) {
     // Sample texture at UV coordinates
     // Multiply by alpha for fading
 }
@@ -159,7 +159,7 @@ Particle Space → Layer Space → NDC → Screen Space
 3. **Texture Atlasing**: Multiple effects share textures
 4. **Lazy Initialization**: Resources created on-demand
 5. **Automatic Cleanup**: Empty surfaces removed
-6. **Frame Rate Limiting**: Uses `SharedDisplayLinkDriver` for efficient updates
+6. **Frame Rate Limiting**: Uses `CADisplayLink` for efficient updates
 
 ### 9. The Easing Algorithm
 
@@ -213,7 +213,8 @@ The system bridges Metal and Core Animation:
 ### State Management
 - `ParticleDissolveComputeState.swift`: Compute shader pipeline states
 - `ParticleDissolveRenderState.swift`: Render shader pipeline states
-- `ParticleRenderingTypes.swift`: Core types and protocols
+- `ParticleEngineSubject.swift`: Protocol for layers the engine updates
+- `RenderLayerSpec.swift`, `RenderLayerPlacement.swift`, `RenderOperation.swift`, `ParticleRenderingSurfaceAllocation.swift`: Core rendering types
 
 ### Support Files
 - `ParticleItem.swift`: Individual particle system data
