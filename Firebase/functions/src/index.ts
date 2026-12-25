@@ -1067,9 +1067,10 @@ exports.removeConversation = functions.https.onCall({
             throw new HttpsError("failed-precondition", "Could not find peer in conversation.");
         }
 
-        // A failure between the two leaves the conversation document in place, so calling again finishes the removal.
         const updates: { [key: string]: any } = {};
-        await Promise.all([userId, peerId].map((memberId) => removeConversationFromUser(memberId, conversationId)));
+        // The caller's list goes last: until then the friend stays visible to them, so a failed removal can be tried again.
+        await removeConversationFromUser(peerId, conversationId);
+        await removeConversationFromUser(userId, conversationId);
 
         updates[`userConversationsIndex/${userId}/${conversationId}`] = null;
         updates[`userConversationsIndex/${peerId}/${conversationId}`] = null;
