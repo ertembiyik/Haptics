@@ -370,6 +370,12 @@ async function cleanupDeletedUserData(userId: string): Promise<void> {
     const database = admin.database();
     const rootRef = database.ref();
 
+    // One query per reported user: a collection group filter would need an index deployed before this function.
+    const reportedUsers = await firestore.collection("reports").listDocuments();
+    const writtenReports = await Promise.all(
+        reportedUsers.map((reportedUser) => reportedUser.collection("entries").where("reporterId", "==", userId).get())
+    );
+
     const [
         userConversationsSnapshot,
         requestsSnapshot,
@@ -476,6 +482,10 @@ async function cleanupDeletedUserData(userId: string): Promise<void> {
 
     conversationsSnapshot.docs.forEach((conversationDocument) => {
         bulkWriter.delete(conversationDocument.ref);
+    });
+
+    writtenReports.forEach((entries) => {
+        entries.docs.forEach((entry) => bulkWriter.delete(entry.ref));
     });
 
     reportsSnapshot.docs.forEach((reportDocument) => {
